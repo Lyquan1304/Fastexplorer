@@ -20,6 +20,31 @@ pub enum MenuResult {
     Delete,
 }
 
+/// One entry of the Windows context menu that comes from other programs (7-Zip, Bitdefender, Mp3tag...).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShellEntry {
+    /// command id to pass to `shell_invoke` (meaningless when `header`)
+    pub id: u32,
+    pub label: String,
+    /// 0 = top level, 1 = inside a submenu
+    pub depth: u8,
+    /// a submenu title (its children follow)
+    pub header: bool,
+}
+
+/// Entries the app already offers itself or that every file has; hidden from the "other programs" list.
+pub fn is_native_entry(label: &str, verb: &str) -> bool {
+    const VERBS: &[&str] = &["open", "opennew", "cut", "copy", "paste", "delete", "rename", "properties", "link", "pintohome", "pintostartscreen", "print", "play", "edit", "explore", "find", "runas", "opencontaining", "cast", "sendto", "openas", "pastelink", "undelete", "format", "eject"];
+    if VERBS.contains(&verb) {
+        return true;
+    }
+    const LABELS: &[&str] = &[
+        "open", "cut", "copy", "paste", "delete", "rename", "properties", "send to", "open with", "create shortcut", "share", "give access to", "restore previous versions", "pin to start", "pin to quick access", "unpin from quick access", "scan with microsoft defender", "include in library", "copy as path", "print", "edit", "play", "show more options", "open in terminal", "open in new window", "open in new tab", "compress to zip file", "rotate right", "rotate left", "set as desktop background", "preview", "cast to device", "troubleshoot compatibility", "customize this folder", "add to favorites", "mở", "cắt", "sao chép", "dán", "xóa", "đổi tên", "thuộc tính", "gửi tới", "mở bằng", "tạo lối tắt", "chia sẻ", "cấp quyền truy nhập cho", "cấp quyền truy cập cho", "khôi phục phiên bản trước", "ghim vào start", "ghim vào truy cập nhanh", "in", "chỉnh sửa", "phát", "hiển thị thêm tùy chọn",
+    ];
+    let l = label.to_lowercase();
+    LABELS.contains(&l.as_str())
+}
+
 pub use imp::*;
 
 #[cfg(any(windows, fe_wincheck))]
@@ -405,6 +430,132 @@ mod imp {
         }
     }
 
+
+    // ------------------------------------------------------------ entries added by other programs
+
+    fn open_cm(hwnd: isize, items: &Items) -> Option<Com> {
+        let children = items.children();
+        let mut raw: *mut c_void = null_mut();
+        let hr = unsafe {
+            (items.folder.vt::<FolderVtbl>().get_ui_object_of)(items.folder.0, hwnd as HWND, children.len() as u32, children.as_ptr(), &IID_CONTEXT_MENU, null_mut(), &mut raw)
+        };
+        (hr >= 0 && !raw.is_null()).then(|| Com(raw))
+    }
+
+    fn clean_label(s: &str) -> String {
+        let s = s.split('\t').next().unwrap_or("");
+        s.replace('&', "").trim().trim_end_matches('\u{2026}').trim_end_matches("...").trim().to_string()
+    }
+
+    /// Items that other installed programs add to the Windows context menu of `paths`
+    /// (7-Zip, Bitdefender, Malwarebytes, Mp3tag, Notepad++ ...), one submenu level deep.
+    /// Nothing is shown or run; use `shell_invoke` with an entry's id.
+    pub fn shell_entries(hwnd: isize, paths: &[PathBuf]) -> Vec<ShellEntry> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetMenuItemCount, GetMenuItemInfoW, MENUITEMINFOW};
+        let mut out: Vec<ShellEntry> = Vec::new();
+        let Some(items) = Items::new(paths) else { return out };
+        let Some(cm) = open_cm(hwnd, &items) else { return out };
+        unsafe {
+            let hmenu = CreatePopupMenu();
+            if hmenu.is_null() {
+                return out;
+            }
+            let v = cm.vt::<CmVtbl>();
+            if (v.query_context_menu)(cm.0, hmenu, 0, 1, 0x7FFF, 0) < 0 {
+                DestroyMenu(hmenu);
+                return out;
+            }
+            let cm2 = cm.query(&IID_CONTEXT_MENU2);
+            let verb_of = |id: u32| -> String {
+                let mut buf = [0u16; 64];
+                if id >= 1 && (v.get_command_string)(cm.0, (id - 1) as usize, 4, null_mut(), buf.as_mut_ptr() as *mut u8, buf.len() as u32) >= 0 {
+                    let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
+                    String::from_utf16_lossy(&buf[..n]).to_lowercase()
+                } else {
+                    String::new()
+                }
+            };
+            // (label, id, submenu, disabled-or-separator) of item `pos`
+            let read = |menu: HMENU, pos: u32| -> Option<(String, u32, HMENU, bool)> {
+                let mut buf = [0u16; 256];
+                let mut mi: MENUITEMINFOW = std::mem::zeroed();
+                mi.cbSize = std::mem::size_of::<MENUITEMINFOW>() as u32;
+                // MIIM_STATE 1 | MIIM_ID 2 | MIIM_SUBMENU 4 | MIIM_STRING 0x40 | MIIM_FTYPE 0x100
+                mi.fMask = 0x1 | 0x2 | 0x4 | 0x40 | 0x100;
+                mi.dwTypeData = buf.as_mut_ptr();
+                mi.cch = buf.len() as u32 - 1;
+                if GetMenuItemInfoW(menu, pos, 1, &mut mi) == 0 {
+                    return None;
+                }
+                let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
+                let label = clean_label(&String::from_utf16_lossy(&buf[..n]));
+                let skip = mi.fType & 0x800 != 0 || mi.fState & 0x3 != 0 || label.is_empty(); // separator / disabled / owner-drawn
+                Some((label, mi.wID, mi.hSubMenu, skip))
+            };
+            let n = GetMenuItemCount(hmenu).clamp(0, 200) as u32;
+            for pos in 0..n {
+                if out.len() >= 80 {
+                    break;
+                }
+                let Some((label, id, sub, skip)) = read(hmenu, pos) else { continue };
+                if skip {
+                    continue;
+                }
+                if !sub.is_null() {
+                    if is_native_entry(&label, "") {
+                        continue;
+                    }
+                    if let Some(c2) = &cm2 {
+                        (c2.vt::<Cm2Vtbl>().handle_menu_msg)(c2.0, 0x117, sub as WPARAM, pos as LPARAM); // WM_INITMENUPOPUP
+                    }
+                    let mut kids = Vec::new();
+                    for k in 0..GetMenuItemCount(sub).clamp(0, 60) as u32 {
+                        if let Some((kl, kid, ksub, kskip)) = read(sub, k) {
+                            if !kskip && ksub.is_null() && !is_native_entry(&kl, &verb_of(kid)) {
+                                kids.push(ShellEntry { id: kid, label: kl, depth: 1, header: false });
+                            }
+                        }
+                    }
+                    if !kids.is_empty() {
+                        out.push(ShellEntry { id: 0, label, depth: 0, header: true });
+                        out.extend(kids);
+                    }
+                } else if !is_native_entry(&label, &verb_of(id)) {
+                    out.push(ShellEntry { id, label, depth: 0, header: false });
+                }
+            }
+            DestroyMenu(hmenu);
+        }
+        out
+    }
+
+    /// Run entry `id` (from `shell_entries`) on `paths`. Returns true when the shell accepted the command.
+    pub fn shell_invoke(hwnd: isize, paths: &[PathBuf], id: u32) -> bool {
+        let Some(items) = Items::new(paths) else { return false };
+        let Some(cm) = open_cm(hwnd, &items) else { return false };
+        unsafe {
+            let hmenu = CreatePopupMenu();
+            if hmenu.is_null() {
+                return false;
+            }
+            let v = cm.vt::<CmVtbl>();
+            let mut ok = false;
+            if id >= 1 && (v.query_context_menu)(cm.0, hmenu, 0, 1, 0x7FFF, 0) >= 0 {
+                let cmd = id - 1;
+                let mut info: CMINVOKECOMMANDINFOEX = std::mem::zeroed();
+                info.cbSize = std::mem::size_of::<CMINVOKECOMMANDINFOEX>() as u32;
+                info.fMask = 0x4000; // CMIC_MASK_UNICODE
+                info.hwnd = hwnd as HWND;
+                info.lpVerb = cmd as usize as *const u8;
+                info.lpVerbW = cmd as usize as *const u16;
+                info.nShow = 1;
+                ok = (v.invoke_command)(cm.0, &info as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO) >= 0;
+            }
+            DestroyMenu(hmenu);
+            ok
+        }
+    }
+
     // ------------------------------------------------------------ drag out (OLE)
 
     #[repr(C)]
@@ -592,6 +743,12 @@ mod imp {
     }
     pub fn shell_background_menu(_hwnd: isize, _folder: &Path, _at: (i32, i32), _shift: bool) -> MenuResult {
         MenuResult::None
+    }
+    pub fn shell_entries(_hwnd: isize, _paths: &[PathBuf]) -> Vec<ShellEntry> {
+        Vec::new()
+    }
+    pub fn shell_invoke(_hwnd: isize, _paths: &[PathBuf], _id: u32) -> bool {
+        false
     }
     pub fn drag_out(_paths: &[PathBuf]) -> bool {
         false

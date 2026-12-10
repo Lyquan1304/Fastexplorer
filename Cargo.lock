@@ -1115,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "fastexplorer"
-version = "0.41.0"
+version = "0.45.0"
 dependencies = [
  "eframe",
  "egui",

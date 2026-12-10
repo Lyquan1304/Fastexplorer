@@ -27,6 +27,10 @@ pub struct Props {
     pub paths: Vec<PathBuf>,
     pub size: Arc<SizeState>,
     pub info: Vec<(String, String)>,
+    /// 0 = General, 1 = Details (tags, EXIF, media), 2 = Security
+    pub tab: u8,
+    pub details: Vec<(String, String)>,
+    pub motw: Option<crate::security::Motw>,
 }
 
 pub enum Dialog {
@@ -38,7 +42,34 @@ pub enum Dialog {
     CompressZip(Vec<PathBuf>),
 }
 
+#[derive(Default)]
+pub struct AddrAc {
+    pub dir: String,
+    pub dirs: Vec<String>,
+    pub list: Vec<String>,
+    pub parent: String,
+    pub sel: usize,
+    pub prev: String,
+    pub popup: Option<egui::Rect>,
+    pub end: bool,
+}
+
+pub struct XferDlg {
+    pub mv: bool,
+    pub src: Vec<PathBuf>,
+    pub text: String,
+    pub first: bool,
+    pub cache_for: PathBuf,
+    pub subs: Vec<String>,
+}
+
 pub enum Act {
+    TransferTo(bool, Vec<PathBuf>),
+    SelectSameExt,
+    ShellProps(PathBuf),
+    RunTool(String, Vec<PathBuf>),
+    ShellInvoke(Vec<PathBuf>, u32),
+    OpenShell(PathBuf, u8, bool),
     SelectPattern,
     DiskUsage,
     DiskDrill(PathBuf),
@@ -83,6 +114,8 @@ pub enum Act {
     SplitFile(PathBuf),
     JoinFile(PathBuf),
     CloseTab(usize),
+    ReopenTab,
+    InvertSel,
     SwitchTab(usize),
     Click(usize, bool, bool),
     ClearSel,
@@ -288,6 +321,11 @@ pub struct PreviewData {
 pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("newtab", "Tab mới", "New tab"),
     ("closetab", "Đóng tab", "Close tab"),
+    ("copyto", "Sao chép mục đã chọn tới…", "Copy selection to…"),
+    ("moveto", "Di chuyển mục đã chọn tới…", "Move selection to…"),
+    ("sameext", "Chọn cùng loại với mục hiện tại", "Select all of the same type"),
+    ("reopentab", "Mở lại tab vừa đóng (Ctrl+Shift+T)", "Reopen closed tab (Ctrl+Shift+T)"),
+    ("invertsel", "Đảo vùng chọn (Ctrl+Shift+I)", "Invert selection (Ctrl+Shift+I)"),
     ("newfolder", "Thư mục mới", "New folder"),
     ("newfile", "Tệp văn bản mới", "New text document"),
     ("refresh", "Làm mới", "Refresh"),
@@ -332,6 +370,8 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("zip", "Nén mục đã chọn thành .zip", "Compress selection to .zip"),
     ("props", "Thuộc tính", "Properties"),
     ("terminal", "Mở Terminal tại đây", "Open terminal here"),
+    ("powershell", "Mở PowerShell tại đây", "Open PowerShell here"),
+    ("cmd", "Mở CMD tại đây", "Open Command Prompt here"),
     ("glass", "Bật / tắt kính mờ", "Toggle Liquid Glass"),
     ("dark", "Giao diện tối", "Dark theme"),
     ("light", "Giao diện sáng", "Light theme"),
@@ -343,6 +383,7 @@ pub struct App {
     pub tabs: Vec<Tab>,
     pub active: usize,
     next_tab_id: u64,
+    closed_tabs: Vec<PathBuf>,
     pub drives: Vec<DriveInfo>,
     drives_rx: Receiver<Vec<DriveInfo>>,
     pub quick: Vec<(String, PathBuf, crate::icons::Icon)>,
@@ -356,6 +397,7 @@ pub struct App {
     pub toasts: Vec<(String, Instant)>,
     pub rename: Option<Rename>,
     pub addr_edit: Option<String>,
+    pub addr_ac: AddrAc,
     pub focus_search: bool,
     pub acts: Vec<Act>,
     watcher: Option<RecommendedWatcher>,
@@ -382,6 +424,7 @@ pub struct App {
     pub splitter: Option<SplitState>,
     /// select-by-pattern dialog: (text, focus-on-open)
     pub selpat: Option<(String, bool)>,
+    pub xfer: Option<XferDlg>,
     /// rename-bookmark dialog: (index, text, focus-on-open)
     pub bm_edit: Option<(usize, String, bool)>,
     /// save-tab-group dialog: (name, focus-on-open)
@@ -465,6 +508,7 @@ impl App {
             tabs: vec![],
             active: 0,
             next_tab_id: 1,
+            closed_tabs: Vec::new(),
             drives: vec![],
             drives_rx: drx,
             quick,
@@ -478,6 +522,7 @@ impl App {
             toasts: vec![],
             rename: None,
             addr_edit: None,
+            addr_ac: AddrAc::default(),
             focus_search: false,
             acts: vec![],
             watcher: None,
@@ -503,6 +548,7 @@ impl App {
             diff: None,
             splitter: None,
             selpat: None,
+            xfer: None,
             bm_edit: None,
             ws_name: None,
             hexv: None,
@@ -1048,7 +1094,7 @@ impl App {
             acts.push(Act::AddBookmark);
         }
         if kc(Key::T) {
-            acts.push(Act::NewTab(None));
+            acts.push(if ks(Key::T) { Act::ReopenTab } else { Act::NewTab(None) });
         }
         if !typing {
             if kc(Key::Z) && !ks(Key::Z) {
@@ -1134,6 +1180,9 @@ impl App {
             acts.push(Act::NewFolder);
         } else if kc(Key::A) {
             acts.push(Act::SelectAll);
+        }
+        if kc(Key::I) && ks(Key::I) && !typing {
+            acts.push(Act::InvertSel);
         }
         if ka(Key::Enter) {
             if !sel.is_empty() {
@@ -1304,17 +1353,18 @@ impl App {
                 info.push((l.t("Ngày tạo", "Created").to_string(), format_date(secs(m.created()))));
                 info.push((l.t("Ngày sửa", "Modified").to_string(), format_date(secs(m.modified()))));
                 info.push((l.t("Lần truy cập", "Accessed").to_string(), format_date(secs(m.accessed()))));
-                info.push((
-                    l.t("Thuộc tính", "Attributes").to_string(),
-                    if m.permissions().readonly() { l.t("Chỉ đọc", "Read-only").to_string() } else { "-".to_string() },
-                ));
+                info.push((l.t("Thuộc tính", "Attributes").to_string(), attr_text(p, m, l)));
+            }
+            if let Ok(t) = std::fs::read_link(p) {
+                info.push((l.t("Liên kết tới", "Link target").to_string(), display_path(&t)));
             }
         } else {
             info.push((l.t("Đã chọn", "Selected").to_string(), format!("{} {}", paths.len(), l.t("mục", "items"))));
         }
         let size = Arc::new(SizeState::default());
         fsx::spawn_size(paths.clone(), size.clone(), ctx.clone());
-        Props { paths, size, info }
+        let (details, motw) = if paths.len() == 1 { file_details(&paths[0], l) } else { (Vec::new(), None) };
+        Props { paths, size, info, tab: 0, details, motw }
     }
 
     fn run(&mut self, act: Act, ctx: &Context) {
@@ -1459,7 +1509,13 @@ impl App {
             Act::CloseTab(i) => {
                 if self.tabs.len() > 1 && i < self.tabs.len() {
                     self.tabs[i].cancel_search();
-                    self.tabs.remove(i);
+                    let gone = self.tabs.remove(i);
+                    if !gone.path.as_os_str().is_empty() && gone.arc.is_none() {
+                        self.closed_tabs.push(gone.path);
+                        if self.closed_tabs.len() > 20 {
+                            self.closed_tabs.remove(0);
+                        }
+                    }
                     self.split = None;
                     if self.active > i || self.active >= self.tabs.len() {
                         self.active = self.active.saturating_sub(1);
@@ -1485,6 +1541,11 @@ impl App {
             Act::Click(i, ctrl, shift) => self.tab().click(i, ctrl, shift),
             Act::ClearSel => self.tab().clear_selection(),
             Act::SelectAll => self.tab().select_all(),
+            Act::InvertSel => self.tab().invert_selection(),
+            Act::ReopenTab => match self.closed_tabs.pop() {
+                Some(p) => self.new_tab(Some(p), ctx),
+                None => self.toast(self.lang.t("Không có tab nào để mở lại", "No closed tab to reopen")),
+            },
             Act::Copy(p) => self.set_clipboard(p, false),
             Act::Cut(p) => self.set_clipboard(p, true),
             Act::Paste(dest) => {
@@ -1626,6 +1687,33 @@ impl App {
                 self.net = Some(NetState { letter, remote: String::new(), user: String::new(), password: String::new(), persistent: true, msg: None, rx: None });
             }
             Act::ColorRules => self.rules_open = true,
+            Act::ShellProps(p) => {
+                if !winsys::shell_properties(&p) {
+                    self.toast(self.lang.t("Không mở được thuộc tính Windows", "Couldn't open the Windows properties"));
+                }
+            }
+            Act::RunTool(id, paths) => {
+                let ok = match (crate::othertools::tool(&id), id.as_str()) {
+                    (Some(t), "defender") => paths.first().and_then(|p| crate::othertools::defender_cmdline(&t.exe, p)).is_some_and(|l| winsys::run_program(std::path::Path::new("cmd.exe"), &l, None)),
+                    (Some(t), _) => crate::othertools::args_for(&id, &paths).is_some_and(|args| winsys::run_program(&t.exe, &args, paths[0].parent())),
+                    _ => false,
+                };
+                if !ok {
+                    self.toast(self.lang.t("Không chạy được chương trình này với tệp đã chọn", "Couldn't run that program on the selected items"));
+                }
+            }
+            Act::ShellInvoke(paths, id) => {
+                if self.hwnd == 0 || !crate::winshell::shell_invoke(self.hwnd, &paths, id) {
+                    self.toast(self.lang.t("Không chạy được lệnh này (thử \"Thêm tùy chọn… (menu Windows)\")", "Couldn't run that command (try \"More options… (Windows menu)\")"));
+                } else {
+                    self.refresh_all(ctx);
+                }
+            }
+            Act::OpenShell(dir, kind, admin) => {
+                if dir.as_os_str().is_empty() || !winsys::open_shell(&dir, kind, admin) {
+                    self.toast(self.lang.t("Không mở được cửa sổ dòng lệnh", "Couldn't open a command window"));
+                }
+            }
             Act::Security(p) => {
                 let motw = crate::security::read_motw(&p);
                 let (tx, rx) = std::sync::mpsc::channel();
@@ -1712,6 +1800,21 @@ impl App {
             }
             Act::DiskDrill(p) => self.disk_start(p, ctx),
             Act::SelectPattern => self.selpat = Some((String::new(), true)),
+            Act::SelectSameExt => {
+                let n = self.tab().select_same_ext();
+                if n == 0 {
+                    self.toast(self.lang.t("Hãy chọn một mục trước", "Select an item first"));
+                } else {
+                    self.toast(format!("{} {}", n, self.lang.t("mục cùng loại", "items of the same type")));
+                }
+            }
+            Act::TransferTo(mv, src) => {
+                if src.is_empty() {
+                    return;
+                }
+                let start = self.tabs.iter().enumerate().filter(|(i, t)| *i != self.active && !t.path.as_os_str().is_empty() && t.arc.is_none()).map(|(_, t)| t.path.clone()).next().unwrap_or_else(|| self.tab().path.clone());
+                self.xfer = Some(XferDlg { mv, src, text: display_path(&start), first: true, cache_for: PathBuf::new(), subs: vec![] });
+            }
             Act::SafelyRemove => {
                 if !winsys::safely_remove_dialog() {
                     self.toast(self.lang.t("Chỉ có trên Windows", "Windows only"));
@@ -2331,6 +2434,11 @@ impl App {
         let a = match id {
             "newtab" => Act::NewTab(None),
             "closetab" => Act::CloseTab(self.active),
+            "copyto" => Act::TransferTo(false, self.tabs[self.active].selected_paths()),
+            "moveto" => Act::TransferTo(true, self.tabs[self.active].selected_paths()),
+            "sameext" => Act::SelectSameExt,
+            "reopentab" => Act::ReopenTab,
+            "invertsel" => Act::InvertSel,
             "newfolder" => Act::NewFolder,
             "newfile" => Act::NewFile,
             "refresh" => Act::Refresh,
@@ -2376,6 +2484,8 @@ impl App {
             "zip" if !sel.is_empty() => Act::Zip(sel),
             "props" if !sel.is_empty() => Act::Props(sel),
             "terminal" => Act::Terminal,
+            "powershell" => Act::OpenShell(self.tabs[self.active].path.clone(), 1, false),
+            "cmd" => Act::OpenShell(self.tabs[self.active].path.clone(), 2, false),
             "glass" => Act::SetGlass(!self.cfg.glass),
             "dark" => Act::SetTheme(2),
             "light" => Act::SetTheme(1),
@@ -2622,6 +2732,7 @@ impl eframe::App for App {
             if let Ok(h) = frame.window_handle() {
                 if let RawWindowHandle::Win32(w) = h.as_raw() {
                     self.hwnd = w.hwnd.get();
+                    crate::othertools::HWND.store(self.hwnd, AO::Relaxed);
                 }
             }
             self.apply_os_glass(&ctx);
@@ -2701,4 +2812,76 @@ pub fn setup_fonts(ctx: &Context) {
     let base: Vec<String> = fonts.families[&egui::FontFamily::Proportional].iter().filter(|n| *n != "inter").cloned().collect();
     fonts.families.get_mut(&egui::FontFamily::Name("semibold".into())).unwrap().extend(base);
     ctx.set_fonts(fonts);
+}
+
+
+/// "Read-only, Hidden, System, Archive..." for the Properties window (Windows attribute bits; read-only elsewhere).
+fn attr_text(_p: &Path, m: &std::fs::Metadata, l: Lang) -> String {
+    let mut v: Vec<&str> = Vec::new();
+    if m.permissions().readonly() {
+        v.push(l.t("Chỉ đọc", "Read-only"));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        let a = m.file_attributes();
+        for (bit, vi, en) in [
+            (0x2, "Ẩn", "Hidden"),
+            (0x4, "Hệ thống", "System"),
+            (0x20, "Sẵn sàng lưu trữ", "Archive"),
+            (0x800, "Nén NTFS", "NTFS-compressed"),
+            (0x4000, "Mã hóa (EFS)", "Encrypted (EFS)"),
+            (0x400, "Liên kết / điểm phân tích", "Link / reparse point"),
+            (0x1000, "Ngoại tuyến (đám mây)", "Offline (cloud)"),
+        ] {
+            if a & bit != 0 {
+                v.push(l.t(vi, en));
+            }
+        }
+    }
+    if v.is_empty() {
+        "-".to_string()
+    } else {
+        v.join(", ")
+    }
+}
+
+/// Rows for the Properties "Details" tab: image size and EXIF, audio tags, media facts, Mark of the Web.
+fn file_details(p: &Path, l: Lang) -> (Vec<(String, String)>, Option<crate::security::Motw>) {
+    let mut v: Vec<(String, String)> = Vec::new();
+    let Ok(md) = std::fs::symlink_metadata(p) else { return (v, None) };
+    if !md.is_file() || fsx::is_cloud(&md) {
+        return (v, None);
+    }
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if crate::thumbs::is_image_ext(&ext) {
+        if let Ok((w, h)) = image::image_dimensions(p) {
+            v.push((l.t("Kích thước ảnh", "Image size").to_string(), format!("{w} × {h}")));
+        }
+        v.extend(crate::exifx::read(p));
+    }
+    if let Some(t) = crate::audiotag::read(p) {
+        for (k, val) in [("Title", t.title), ("Artist", t.artist), ("Album", t.album)] {
+            if !val.is_empty() {
+                v.push((k.to_string(), val));
+            }
+        }
+    }
+    if crate::media::handles(&ext) {
+        if let Some(m) = crate::media::probe(p, &ext) {
+            if let Some(d) = m.duration {
+                v.push((l.t("Thời lượng", "Duration").to_string(), crate::media::format_duration(d)));
+            }
+            if let Some((w, h)) = m.video {
+                v.push((l.t("Độ phân giải", "Resolution").to_string(), format!("{w} × {h}")));
+            }
+            if let Some(c) = m.codec {
+                v.push(("Codec".to_string(), c));
+            }
+            if let Some(a) = m.audio {
+                v.push((l.t("Âm thanh", "Audio").to_string(), a));
+            }
+        }
+    }
+    (v, crate::security::read_motw(p))
 }

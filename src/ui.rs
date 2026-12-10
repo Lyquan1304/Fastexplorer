@@ -60,12 +60,115 @@ fn cmd_btn(ui: &mut Ui, icon: Icon, label: &str, enabled: bool) -> Response {
 }
 
 fn menu_item(ui: &mut Ui, label: &str, shortcut: &str) -> bool {
-    let b = egui::Button::new(label).shortcut_text(shortcut).frame(false);
-    let clicked = ui.add_sized([ui.available_width().max(220.0), 24.0], b).clicked();
+    let w = ui.available_width().max(220.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 26.0), Sense::click());
+    let hot = resp.hovered() || resp.has_focus();
+    let acc = App::accent(ui.visuals().dark_mode);
+    if hot {
+        // macOS-style: the item under the pointer is filled with the accent colour
+        ui.painter().rect_filled(rect.shrink2(vec2(2.0, 0.0)), CornerRadius::same(6), acc);
+    }
+    let col = if hot { Color32::WHITE } else { ui.visuals().text_color() };
+    let p = ui.painter();
+    p.text(pos2(rect.left() + 10.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(14.0), col);
+    if !shortcut.is_empty() {
+        let sc = if hot { Color32::from_white_alpha(210) } else { ui.visuals().weak_text_color() };
+        p.text(pos2(rect.right() - 10.0, rect.center().y), Align2::RIGHT_CENTER, shortcut, FontId::proportional(12.5), sc);
+    }
+    if hot {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let clicked = resp.clicked();
     if clicked {
         ui.close();
     }
     clicked
+}
+
+/// Hover look for everything inside a menu (sub-menu buttons included): accent fill, white text.
+fn menu_style(ui: &mut Ui) {
+    let acc = App::accent(ui.visuals().dark_mode);
+    let v = ui.visuals_mut();
+    for w in [&mut v.widgets.hovered, &mut v.widgets.active] {
+        w.weak_bg_fill = acc;
+        w.bg_fill = acc;
+        w.bg_stroke = Stroke::NONE;
+        w.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    }
+    v.widgets.open.weak_bg_fill = acc.gamma_multiply(0.55);
+    v.widgets.open.bg_stroke = Stroke::NONE;
+    v.widgets.open.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+}
+
+/// A small non-clickable caption inside a menu.
+fn menu_caption(ui: &mut Ui, text: &str) {
+    ui.label(egui::RichText::new(text).small().color(ui.visuals().weak_text_color()));
+}
+
+/// Command-line submenu for folder `dir`.
+fn shell_menu_items(ui: &mut Ui, lang: Lang, acts: &mut Vec<Act>, dir: &Path) {
+    menu_style(ui);
+    let items: [(&str, &str, u8, bool); 6] = [
+        ("Windows Terminal", "Windows Terminal", 0, false),
+        ("PowerShell", "PowerShell", 1, false),
+        ("Dấu nhắc lệnh (CMD)", "Command Prompt (CMD)", 2, false),
+        ("Windows Terminal (Admin)", "Windows Terminal (Admin)", 0, true),
+        ("PowerShell (Admin)", "PowerShell (Admin)", 1, true),
+        ("CMD (Admin)", "CMD (Admin)", 2, true),
+    ];
+    for (i, (vi, en, kind, admin)) in items.into_iter().enumerate() {
+        if i == 3 {
+            ui.separator();
+        }
+        if menu_item(ui, lang.t(vi, en), "") {
+            acts.push(Act::OpenShell(dir.to_path_buf(), kind, admin));
+        }
+    }
+}
+
+/// "Other programs": programs found on this PC and entries other programs add to the Windows menu.
+fn other_programs_menu(ui: &mut Ui, lang: Lang, acts: &mut Vec<Act>, paths: &[PathBuf], path: &Path, is_dir: bool) {
+    menu_style(ui);
+    ui.set_min_width(300.0);
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let audio = crate::audiotag::handles(&ext) || matches!(ext.as_str(), "wav" | "ogg" | "opus" | "wma" | "ape" | "wv" | "aac");
+    let mut any = false;
+    for t in crate::othertools::installed() {
+        let (vi, en) = match t.id {
+            "7zfm" => (format!("Mở bằng {} File Manager", t.name), format!("Open with {} File Manager", t.name)),
+            "defender" => ("Quét bằng Microsoft Defender".to_string(), "Scan with Microsoft Defender".to_string()),
+            "mbam" => (format!("Mở {}", t.name), format!("Open {}", t.name)),
+            "mp3tag" if !(audio || is_dir) => continue,
+            _ => (format!("Mở bằng {}", t.name), format!("Open with {}", t.name)),
+        };
+        if t.id == "mbam" || (t.id == "defender" && paths.len() != 1) {
+            continue;
+        }
+        any = true;
+        if menu_item(ui, if lang == Lang::Vi { &vi } else { &en }, "") {
+            acts.push(Act::RunTool(t.id.to_string(), paths.to_vec()));
+        }
+    }
+    if cfg!(windows) {
+        let entries = crate::othertools::shell_entries(paths);
+        if any && !entries.is_empty() {
+            ui.separator();
+        }
+        for e in &entries {
+            if e.header {
+                menu_caption(ui, &e.label);
+            } else if menu_item(ui, &format!("{}{}", if e.depth > 0 { "    " } else { "" }, e.label), "") {
+                acts.push(Act::ShellInvoke(paths.to_vec(), e.id));
+            }
+        }
+        if entries.is_empty() && !any {
+            menu_caption(ui, lang.t("Không tìm thấy phần mềm nào bổ sung vào menu chuột phải.", "No program adds items to the context menu."));
+        }
+        ui.separator();
+        menu_caption(ui, lang.t("Mục do 7-Zip, Bitdefender, Malwarebytes, Mp3tag… tự thêm vào Windows.", "Items added to Windows by 7-Zip, Bitdefender, Malwarebytes, Mp3tag…"));
+    } else if !any {
+        menu_caption(ui, lang.t("Chỉ có trên Windows.", "Windows only."));
+    }
 }
 
 /// Paint highlight + collect drops for a widget that accepts dragged files.
@@ -85,6 +188,7 @@ fn drop_target(ui: &Ui, resp: &Response, dest: &Path, acts: &mut Vec<Act>) {
 
 /// Context menu shared by the details and icon views.
 fn entry_menu(ui: &mut Ui, lang: Lang, acts: &mut Vec<Act>, paths: Vec<PathBuf>, path: &Path, is_dir: bool, ext: &str, can_paste: bool) {
+    menu_style(ui);
     ui.set_min_width(260.0);
     let single = paths.len() == 1;
     let shift = ui.input(|i| i.modifiers.shift);
@@ -125,6 +229,15 @@ fn entry_menu(ui: &mut Ui, lang: Lang, acts: &mut Vec<Act>, paths: Vec<PathBuf>,
     }
     if menu_item(ui, lang.t("Sao chép đường dẫn", "Copy as path"), "") {
         acts.push(Act::CopyPath(paths.clone()));
+    }
+    if menu_item(ui, lang.t("Sao chép tới…", "Copy to…"), "") {
+        acts.push(Act::TransferTo(false, paths.clone()));
+    }
+    if menu_item(ui, lang.t("Di chuyển tới…", "Move to…"), "") {
+        acts.push(Act::TransferTo(true, paths.clone()));
+    }
+    if single && menu_item(ui, lang.t("Chọn cùng loại", "Select all of this type"), "") {
+        acts.push(Act::SelectSameExt);
     }
     ui.separator();
     if single && menu_item(ui, lang.t("Đổi tên", "Rename"), "F2") {
@@ -256,6 +369,11 @@ fn entry_menu(ui: &mut Ui, lang: Lang, acts: &mut Vec<Act>, paths: Vec<PathBuf>,
             }
         });
     }
+    ui.menu_button(lang.t("Phần mềm khác", "Other programs"), |ui| other_programs_menu(ui, lang, acts, &paths, path, is_dir));
+    if single {
+        let dir = if is_dir { path.to_path_buf() } else { path.parent().map(Path::to_path_buf).unwrap_or_default() };
+        ui.menu_button(lang.t("Dòng lệnh (CMD, PowerShell)", "Command line (CMD, PowerShell)"), |ui| shell_menu_items(ui, lang, acts, &dir));
+    }
     if menu_item(ui, lang.t("Thuộc tính", "Properties"), "Alt+Enter") {
         acts.push(Act::Props(paths.clone()));
     }
@@ -266,6 +384,7 @@ fn entry_menu(ui: &mut Ui, lang: Lang, acts: &mut Vec<Act>, paths: Vec<PathBuf>,
 
 /// Context menu of the empty area of a folder.
 fn new_menu(ui: &mut Ui, lang: Lang, acts: &mut Vec<Act>) {
+    menu_style(ui);
     if menu_item(ui, lang.t("Thư mục", "Folder"), "Ctrl+Shift+N") {
         acts.push(Act::NewFolder);
         ui.close();
@@ -291,6 +410,7 @@ fn new_menu(ui: &mut Ui, lang: Lang, acts: &mut Vec<Act>) {
 }
 
 fn bg_menu(ui: &mut Ui, lang: Lang, acts: &mut Vec<Act>, can_paste: bool, path: &Path) {
+    menu_style(ui);
     ui.set_min_width(250.0);
     let shift = ui.input(|i| i.modifiers.shift);
     ui.menu_button(lang.t("Mới", "New"), |ui| new_menu(ui, lang, acts));
@@ -308,6 +428,7 @@ fn bg_menu(ui: &mut Ui, lang: Lang, acts: &mut Vec<Act>, can_paste: bool, path: 
     if menu_item(ui, lang.t("Mở Terminal tại đây", "Open terminal here"), "") {
         acts.push(Act::Terminal);
     }
+    ui.menu_button(lang.t("Dòng lệnh (CMD, PowerShell)", "Command line (CMD, PowerShell)"), |ui| shell_menu_items(ui, lang, acts, path));
     let mine: Vec<_> = crate::user::menu_items().into_iter().filter(|m| !m.2).collect();
     if !mine.is_empty() {
         ui.menu_button(lang.t("Lệnh của bạn", "Your commands"), |ui| {
@@ -646,6 +767,7 @@ impl App {
         self.diff_ui(ctx);
         self.split_ui(ctx);
         self.selpat_ui(ctx);
+        self.xfer_ui(ctx);
         self.bm_ui(ctx);
         self.hex_ui(ctx);
         self.sec_ui(ctx);
@@ -995,6 +1117,7 @@ impl App {
             let mut ic = self.cfg.info_col;
             let theme = self.cfg.theme;
             egui::Popup::menu(&mr).show(|ui| {
+                menu_style(ui);
                 ui.set_min_width(240.0);
                 ui.checkbox(&mut hidden, lang.t("Hiện tệp ẩn", "Show hidden files"));
                 ui.checkbox(&mut ct, lang.t("Hỏi trước khi xóa vào Thùng rác", "Confirm before recycling"));
@@ -1186,6 +1309,16 @@ impl App {
                 ui.set_height(26.0);
                 if self.addr_edit.is_some() {
                     let id = Id::new("addr_edit");
+                    let ac = &mut self.addr_ac;
+                    // keys that drive the suggestion list must be taken before the text box sees them
+                    let had = !ac.list.is_empty();
+                    let (k_tab, k_down, k_up) = ui.input_mut(|i| {
+                        (
+                            i.consume_key(egui::Modifiers::NONE, Key::Tab),
+                            had && i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
+                            had && i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
+                        )
+                    });
                     let text = self.addr_edit.as_mut().unwrap();
                     let resp = ui.add_sized(
                         [ui.available_width(), 26.0],
@@ -1197,17 +1330,99 @@ impl App {
                     if resp.gained_focus() {
                         if let Some(mut st) = TextEdit::load_state(ctx, id) {
                             let n = text.chars().count();
+                            let from = if ac.end { n } else { 0 };
+                            ac.end = false;
                             st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-                                egui::text::CCursor::new(0),
+                                egui::text::CCursor::new(from),
                                 egui::text::CCursor::new(n),
                             )));
                             st.store(ctx, id);
                         }
                     }
-                    if resp.lost_focus() {
+                    // ---- suggestions
+                    if *text != ac.prev {
+                        ac.prev = text.clone();
+                        ac.sel = 0;
+                        match crate::addrac::split_typed(text) {
+                            Some((parent, prefix)) => {
+                                if ac.dir != parent {
+                                    ac.dir = parent.clone();
+                                    ac.dirs = crate::addrac::list_dirs(&crate::addrac::parent_dir(&parent), 400);
+                                }
+                                ac.list = crate::addrac::filter(&ac.dirs, &prefix, 8);
+                                ac.parent = parent;
+                            }
+                            None => {
+                                ac.list.clear();
+                                ac.dir.clear();
+                            }
+                        }
+                    }
+                    let n = ac.list.len();
+                    if n > 0 {
+                        if k_down {
+                            ac.sel = (ac.sel + 1) % n;
+                        }
+                        if k_up {
+                            ac.sel = (ac.sel + n - 1) % n;
+                        }
+                    }
+                    let sep = if ac.parent.contains('/') && !ac.parent.contains('\\') { '/' } else { std::path::MAIN_SEPARATOR };
+                    let mut chosen: Option<String> = None;
+                    if k_tab && n > 0 {
+                        chosen = ac.list.get(ac.sel).cloned();
+                    }
+                    let mut pressed_inside = false;
+                    ac.popup = None;
+                    if n > 0 && resp.has_focus() {
+                        let pos = resp.rect.left_bottom() + vec2(0.0, 6.0);
+                        let w = resp.rect.width().clamp(240.0, 560.0);
+                        let area = egui::Area::new(Id::new("addr_sugg")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+                            Frame::popup(ui.style()).show(ui, |ui| {
+                                ui.set_width(w);
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                let accc = App::accent(ui.visuals().dark_mode);
+                                for (k, name) in ac.list.iter().enumerate() {
+                                    let (r, rr) = ui.allocate_exact_size(vec2(w, 24.0), Sense::hover());
+                                    let hot = k == ac.sel || rr.hovered();
+                                    if hot {
+                                        ui.painter().rect_filled(r, CornerRadius::same(5), accc);
+                                    }
+                                    let tc = if hot { Color32::WHITE } else { ui.visuals().text_color() };
+                                    ui.painter().text(pos2(r.left() + 8.0, r.center().y), Align2::LEFT_CENTER, format!("📁 {name}"), font(13.5), tc);
+                                    if rr.hovered() && ui.input(|i| i.pointer.primary_pressed()) {
+                                        chosen = Some(name.clone());
+                                        pressed_inside = true;
+                                    }
+                                }
+                                ui.add_space(2.0);
+                                ui.label(egui::RichText::new(lang.t("Tab: chèn · ↑↓: chọn · Enter: mở", "Tab: insert · ↑↓: pick · Enter: open")).size(11.5).color(ui.visuals().weak_text_color()));
+                            });
+                        });
+                        ac.popup = Some(area.response.rect);
+                    }
+                    if let Some(name) = chosen {
+                        let full = format!("{}{}{}", ac.parent, name, sep);
+                        *text = full.clone();
+                        ac.prev = String::new();
+                        ac.end = true;
+                        if let Some(mut st) = TextEdit::load_state(ctx, id) {
+                            let c = full.chars().count();
+                            st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(c))));
+                            st.store(ctx, id);
+                        }
+                        resp.request_focus();
+                        ctx.request_repaint();
+                    }
+                    if resp.lost_focus() && pressed_inside {
+                        resp.request_focus();
+                    } else if resp.lost_focus() {
                         let enter = ui.input(|i| i.key_pressed(Key::Enter));
                         let esc = ui.input(|i| i.key_pressed(Key::Escape));
                         let typed = self.addr_edit.take().unwrap_or_default();
+                        self.addr_ac.list.clear();
+                        self.addr_ac.prev.clear();
+                        self.addr_ac.popup = None;
                         if enter && !esc {
                             let s = expand_input(&typed);
                             if s.is_empty() {
@@ -1225,6 +1440,8 @@ impl App {
                     }
                     return;
                 }
+                self.addr_ac.list.clear();
+                self.addr_ac.prev.clear();
 
                 let t = &self.tabs[ai];
                 let mut items: Vec<(String, PathBuf)> = vec![(lang.t("Máy tính này", "This PC").to_string(), PathBuf::new())];
@@ -1267,8 +1484,38 @@ impl App {
                             drop_target(ui, &resp, path, acts);
                         }
                         if idx + 1 < items.len() {
-                            let (r2, _) = ui.allocate_exact_size(vec2(14.0, 24.0), Sense::hover());
-                            ui.painter().text(r2.center(), Align2::CENTER_CENTER, "›", font(14.0), ui.visuals().weak_text_color());
+                            let (r2, rs) = ui.allocate_exact_size(vec2(14.0, 24.0), Sense::click());
+                            let hot = rs.hovered() || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&rs));
+                            if hot {
+                                ui.painter().rect_filled(r2, CornerRadius::same(5), ui.visuals().widgets.hovered.weak_bg_fill);
+                            }
+                            ui.painter().text(r2.center(), Align2::CENTER_CENTER, "›", font(14.0), if hot { ui.visuals().text_color() } else { ui.visuals().weak_text_color() });
+                            // the arrow opens a list of the sub-folders of this crumb (jump to a sibling of the next crumb)
+                            if !path.as_os_str().is_empty() {
+                                let key = Id::new(("crumb_dirs", path.clone()));
+                                if rs.clicked() {
+                                    let v = crate::addrac::list_dirs(path, 300);
+                                    ui.data_mut(|d| d.insert_temp(key, v));
+                                }
+                                let next = items[idx + 1].1.file_name().map(|n| n.to_string_lossy().into_owned());
+                                egui::Popup::menu(&rs).show(|ui| {
+                                    menu_style(ui);
+                                    ui.set_min_width(200.0);
+                                    let list: Vec<String> = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+                                    if list.is_empty() {
+                                        ui.label(egui::RichText::new(lang.t("(không có thư mục con)", "(no sub-folders)")).color(ui.visuals().weak_text_color()));
+                                    }
+                                    ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                                        for name in &list {
+                                            let cur = next.as_deref() == Some(name.as_str());
+                                            let label = if cur { format!("● {name}") } else { format!("   {name}") };
+                                            if menu_item(ui, &label, "") {
+                                                acts.push(Act::Navigate(path.join(name)));
+                                            }
+                                        }
+                                    });
+                                });
+                            }
                         }
                     }
                     let rest = ui.available_width().max(10.0);
@@ -1748,7 +1995,7 @@ impl App {
 
         // ---- body
         let body = ui.available_rect_before_wrap();
-        let bg = ui.interact(body, Id::new(("list_bg", tab.id)), Sense::click());
+        let bg = ui.interact(body, Id::new(("list_bg", tab.id)), Sense::click_and_drag());
         if bg.clicked() {
             acts.push(Act::ClearSel);
         }
@@ -1947,6 +2194,7 @@ impl App {
         });
         tab.scroll_y = out.state.clamped_offset().y;
         tab.view_h = out.inner_rect.height();
+        band_drive(ui, &bg, tab, body, body.left(), body.right(), body.left(), 0.0, acc, ctrl);
 
         if n == 0 {
             let msg = if tab.loading {
@@ -2226,11 +2474,17 @@ impl App {
         let tab = &mut tabs[ai];
         let weak = ui.visuals().weak_text_color();
         let text_col = ui.visuals().text_color();
+        if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
+            let z = ui.input(|i| i.zoom_delta());
+            if (z - 1.0).abs() > 0.001 {
+                cfg.icon_size = (cfg.icon_size * z).clamp(48.0, 160.0);
+            }
+        }
         let isz = cfg.icon_size.clamp(48.0, 192.0);
         let cell_w = isz + 24.0;
         let cell_h = isz + 46.0;
         let body = ui.available_rect_before_wrap();
-        let bg = ui.interact(body, Id::new(("grid_bg", tab.id)), Sense::click());
+        let bg = ui.interact(body, Id::new(("grid_bg", tab.id)), Sense::click_and_drag());
         if bg.clicked() {
             acts.push(Act::ClearSel);
         }
@@ -2347,6 +2601,7 @@ impl App {
         });
         tab.scroll_y = out.state.clamped_offset().y;
         tab.view_h = out.inner_rect.height();
+        band_drive(ui, &bg, tab, body, body.left(), body.right(), body.left() + ((avail - per_row as f32 * cell_w) / 2.0).max(4.0), cell_w, acc, ctrl);
         if n == 0 {
             let msg = if tab.loading { lang.t("Đang tải…", "Loading…") } else { lang.t("Thư mục này trống", "This folder is empty") };
             ui.painter().text(body.center() + vec2(0.0, 20.0), Align2::CENTER_CENTER, msg, font(15.0), weak);
@@ -2883,6 +3138,140 @@ impl App {
             }
         }
         self.acts.extend(acts);
+    }
+
+    fn xfer_ui(&mut self, ctx: &Context) {
+        let Some(mut d) = self.xfer.take() else { return };
+        let lang = self.lang;
+        let mut open = true;
+        let mut go = false;
+        // suggestions: other tabs, bookmarks, recent folders, drives
+        let mut sugg: Vec<(String, PathBuf)> = Vec::new();
+        let mut add = |label: String, p: PathBuf| {
+            if !p.as_os_str().is_empty() && !sugg.iter().any(|(_, q)| *q == p) {
+                sugg.push((label, p));
+            }
+        };
+        for (i, t) in self.tabs.iter().enumerate() {
+            if i != self.active && t.arc.is_none() {
+                add(format!("{} {}", lang.t("Tab", "Tab"), t.title(lang)), t.path.clone());
+            }
+        }
+        for b in &self.cfg.bookmarks {
+            add(b.name.clone(), PathBuf::from(&b.path));
+        }
+        for r in self.cfg.recent.iter().take(6) {
+            add(display_path(Path::new(r)), PathBuf::from(r));
+        }
+        for dr in &self.drives {
+            add(format!("{} ({})", dr.label, display_path(&dr.path)), dr.path.clone());
+        }
+        let title = if d.mv { lang.t("Di chuyển tới…", "Move to…") } else { lang.t("Sao chép tới…", "Copy to…") };
+        let trimmed = d.text.trim().trim_matches('"').to_string();
+        let dest = PathBuf::from(&trimmed);
+        let ok = !trimmed.is_empty() && dest.is_dir() && crate::archivefs::split(&dest).is_none();
+        // sub-folder list of the typed folder (or of its parent, filtered by what was typed)
+        let (base, prefix) = if ok || trimmed.is_empty() { (dest.clone(), String::new()) } else {
+            (dest.parent().map(|p| p.to_path_buf()).unwrap_or_default(), dest.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default())
+        };
+        if d.cache_for != base {
+            d.cache_for = base.clone();
+            d.subs.clear();
+            if !base.as_os_str().is_empty() {
+                if let Ok(rd) = std::fs::read_dir(&base) {
+                    for e in rd.flatten().take(4000) {
+                        if e.file_type().is_ok_and(|t| t.is_dir()) {
+                            d.subs.push(e.file_name().to_string_lossy().into_owned());
+                        }
+                    }
+                    d.subs.sort_by_key(|s| s.to_lowercase());
+                }
+            }
+        }
+        let mut pick: Option<PathBuf> = None;
+        let mut cancel = false;
+        egui::Window::new(title)
+            .id(Id::new("xfer_win"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.set_width(460.0);
+                let names: Vec<String> = d.src.iter().take(3).map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect();
+                let more = if d.src.len() > 3 { format!(" +{}", d.src.len() - 3) } else { String::new() };
+                ui.label(format!("{}{}", names.join(", "), more));
+                let r = ui.add(TextEdit::singleline(&mut d.text).desired_width(f32::INFINITY));
+                if d.first {
+                    r.request_focus();
+                    d.first = false;
+                }
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                let (msg, col) = if ok {
+                    (lang.t("Thư mục đích hợp lệ", "Destination folder found"), Color32::from_rgb(52, 199, 89))
+                } else {
+                    (lang.t("Thư mục chưa tồn tại hoặc không ghi được vào", "Folder does not exist or is read-only"), Color32::from_rgb(235, 70, 60))
+                };
+                ui.label(egui::RichText::new(msg).color(col).size(12.5));
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new(lang.t("Thư mục con", "Sub-folders")).strong());
+                egui::ScrollArea::vertical().id_salt("xfer_subs").max_height(150.0).auto_shrink([false, true]).show(ui, |ui| {
+                    let mut shown = 0;
+                    if let Some(par) = base.parent().filter(|_| ok && !base.as_os_str().is_empty()) {
+                        if menu_item(ui, "..", "") {
+                            pick = Some(par.to_path_buf());
+                        }
+                    }
+                    for s in &d.subs {
+                        if !prefix.is_empty() && !s.to_lowercase().starts_with(&prefix) {
+                            continue;
+                        }
+                        if shown >= 200 {
+                            break;
+                        }
+                        shown += 1;
+                        if menu_item(ui, &format!("📁 {s}"), "") {
+                            pick = Some(base.join(s));
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new(lang.t("Gợi ý", "Suggestions")).strong());
+                egui::ScrollArea::vertical().id_salt("xfer_sugg").max_height(120.0).auto_shrink([false, true]).show(ui, |ui| {
+                    for (l, p) in &sugg {
+                        if menu_item(ui, l, "") {
+                            pick = Some(p.clone());
+                        }
+                    }
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let label = if d.mv { lang.t("Di chuyển", "Move") } else { lang.t("Sao chép", "Copy") };
+                    if ui.add_enabled(ok, egui::Button::new(label)).clicked() || (enter && ok) {
+                        go = true;
+                    }
+                    if ui.button(lang.t("Hủy", "Cancel")).clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        if cancel {
+            open = false;
+        }
+        if let Some(p) = pick {
+            d.text = display_path(&p);
+        }
+        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            open = false;
+        }
+        if go {
+            let kind = if d.mv { crate::ops::OpKind::Move } else { crate::ops::OpKind::Copy };
+            self.start_transfer(kind, d.src.clone(), dest, ctx);
+            return;
+        }
+        if open {
+            self.xfer = Some(d);
+        }
     }
 
     fn selpat_ui(&mut self, ctx: &Context) {
@@ -3983,7 +4372,7 @@ impl App {
         }
 
         let mut close = false;
-        match &self.dialog {
+        match &mut self.dialog {
             Some(Dialog::ConfirmDelete(paths, permanent)) => {
                 let (paths, permanent) = (paths.clone(), *permanent);
                 let msg = if paths.len() == 1 {
@@ -4016,42 +4405,122 @@ impl App {
             }
             Some(Dialog::Props(pr)) => {
                 let mut open = true;
-                egui::Window::new(lang.t("Thuộc tính", "Properties"))
+                let single = pr.paths.len() == 1;
+                let title = if single {
+                    format!("{} - {}", lang.t("Thuộc tính", "Properties"), pr.paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+                } else {
+                    lang.t("Thuộc tính", "Properties").to_string()
+                };
+                egui::Window::new(title)
+                    .id(Id::new("props_win"))
                     .collapsible(false)
-                    .resizable(false)
+                    .resizable(true)
+                    .default_width(460.0)
                     .open(&mut open)
                     .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
                     .show(ctx, |ui| {
-                        egui::Grid::new("props").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
-                            for (k, v) in &pr.info {
-                                ui.label(egui::RichText::new(k).weak());
-                                ui.label(v);
-                                ui.end_row();
+                        if single {
+                            ui.horizontal(|ui| {
+                                for (i, (vi, en)) in [("Chung", "General"), ("Chi tiết", "Details"), ("Bảo mật", "Security")].into_iter().enumerate() {
+                                    ui.selectable_value(&mut pr.tab, i as u8, lang.t(vi, en));
+                                }
+                            });
+                            ui.separator();
+                        } else {
+                            pr.tab = 0;
+                        }
+                        let copy_row = |ui: &mut Ui, k: &str, v: &str| {
+                            ui.label(egui::RichText::new(k).color(ui.visuals().weak_text_color()));
+                            let r = ui.add(egui::Label::new(v).sense(Sense::click()).wrap());
+                            if r.on_hover_text(lang.t("Bấm để sao chép", "Click to copy")).clicked() {
+                                ui.ctx().copy_text(v.to_string());
                             }
-                            let b = pr.size.bytes.load(AO::Relaxed);
-                            let done = pr.size.done.load(AO::Relaxed);
-                            ui.label(egui::RichText::new(lang.t("Kích thước", "Size")).weak());
-                            ui.label(format!("{} ({} {}){}", format_size(b), b, lang.t("byte", "bytes"), if done { "" } else { " …" }));
                             ui.end_row();
-                            let f = pr.size.files.load(AO::Relaxed);
-                            let d = pr.size.folders.load(AO::Relaxed);
-                            if f + d > 1 {
-                                ui.label(egui::RichText::new(lang.t("Chứa", "Contains")).weak());
-                                ui.label(format!("{f} {}, {} {}", lang.t("tệp", "files"), d.saturating_sub(pr.paths.iter().filter(|p| p.is_dir()).count() as u64), lang.t("thư mục con", "subfolders")));
-                                ui.end_row();
+                        };
+                        match pr.tab {
+                            1 => {
+                                if pr.details.is_empty() {
+                                    ui.label(lang.t("Không có thông tin chi tiết cho loại tệp này (EXIF, thẻ nhạc, thời lượng video / nhạc…).", "No details for this file type (EXIF, audio tags, duration…)."));
+                                } else {
+                                    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                                        egui::Grid::new("props_details").num_columns(2).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
+                                            for (k, v) in &pr.details {
+                                                copy_row(ui, k, v);
+                                            }
+                                        });
+                                    });
+                                }
                             }
-                        });
-                        ui.add_space(6.0);
-                        #[allow(unused_mut)]
-                        let (mut ro, mut hid) = pr.paths.first().map(|p| crate::ops::get_attrs(p)).unwrap_or((false, false));
-                        let (ro0, hid0) = (ro, hid);
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut ro, lang.t("Chỉ đọc", "Read-only"));
-                            #[cfg(windows)]
-                            ui.checkbox(&mut hid, lang.t("Ẩn", "Hidden"));
-                        });
-                        if (ro != ro0 || hid != hid0) && !pr.paths.is_empty() {
-                            crate::ops::set_attrs(&pr.paths, (ro != ro0).then_some(ro), (hid != hid0).then_some(hid));
+                            2 => {
+                                ui.strong(lang.t("Nguồn tải về", "Download origin"));
+                                match &pr.motw {
+                                    Some(m) => {
+                                        ui.label(format!("{}: {}", lang.t("Vùng", "Zone"), m.zone_name(lang == Lang::Vi)));
+                                        if let Some(h) = &m.host {
+                                            ui.label(format!("{}: {h}", lang.t("Tải từ", "From")));
+                                        }
+                                    }
+                                    None => {
+                                        ui.label(lang.t("Không có dấu tải từ Internet.", "No Internet-download mark."));
+                                    }
+                                }
+                                ui.add_space(6.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui.button(lang.t("Quyền truy cập (ACL) và bỏ chặn…", "Permissions (ACL) and unblock…")).clicked() {
+                                        acts.push(Act::Security(pr.paths[0].clone()));
+                                    }
+                                    if pr.paths[0].is_file() && ui.button(lang.t("Tính checksum (MD5 / SHA)…", "Checksums (MD5 / SHA)…")).clicked() {
+                                        acts.push(Act::Checksum(pr.paths[0].clone()));
+                                    }
+                                });
+                                ui.label(egui::RichText::new(lang.t("Quét virus: chuột phải, Phần mềm khác.", "Virus scan: right-click, Other programs.")).small().color(ui.visuals().weak_text_color()));
+                            }
+                            _ => {
+                                egui::Grid::new("props").num_columns(2).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
+                                    for (k, v) in &pr.info {
+                                        copy_row(ui, k, v);
+                                    }
+                                    let b = pr.size.bytes.load(AO::Relaxed);
+                                    let done = pr.size.done.load(AO::Relaxed);
+                                    ui.label(egui::RichText::new(lang.t("Kích thước", "Size")).color(ui.visuals().weak_text_color()));
+                                    ui.label(format!("{} ({} {}){}", format_size(b), b, lang.t("byte", "bytes"), if done { "" } else { " …" }));
+                                    ui.end_row();
+                                    let f = pr.size.files.load(AO::Relaxed);
+                                    let d = pr.size.folders.load(AO::Relaxed);
+                                    if f + d > 1 {
+                                        ui.label(egui::RichText::new(lang.t("Chứa", "Contains")).color(ui.visuals().weak_text_color()));
+                                        ui.label(format!("{f} {}, {} {}", lang.t("tệp", "files"), d.saturating_sub(pr.paths.iter().filter(|p| p.is_dir()).count() as u64), lang.t("thư mục con", "subfolders")));
+                                        ui.end_row();
+                                    }
+                                });
+                                ui.add_space(6.0);
+                                #[allow(unused_mut)]
+                                let (mut ro, mut hid) = pr.paths.first().map(|p| crate::ops::get_attrs(p)).unwrap_or((false, false));
+                                let (ro0, hid0) = (ro, hid);
+                                ui.horizontal(|ui| {
+                                    ui.checkbox(&mut ro, lang.t("Chỉ đọc", "Read-only"));
+                                    #[cfg(windows)]
+                                    ui.checkbox(&mut hid, lang.t("Ẩn", "Hidden"));
+                                });
+                                if (ro != ro0 || hid != hid0) && !pr.paths.is_empty() {
+                                    crate::ops::set_attrs(&pr.paths, (ro != ro0).then_some(ro), (hid != hid0).then_some(hid));
+                                }
+                                ui.add_space(4.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui.button(lang.t("Sao chép đường dẫn", "Copy path")).clicked() {
+                                        acts.push(Act::CopyPath(pr.paths.clone()));
+                                    }
+                                    if single && ui.button(lang.t("Mở thư mục chứa", "Show in folder")).clicked() {
+                                        if let Some(par) = pr.paths[0].parent() {
+                                            acts.push(Act::Navigate(par.to_path_buf()));
+                                        }
+                                        close = true;
+                                    }
+                                    if single && cfg!(windows) && ui.button(lang.t("Thuộc tính của Windows…", "Windows properties…")).clicked() {
+                                        acts.push(Act::ShellProps(pr.paths[0].clone()));
+                                    }
+                                });
+                            }
                         }
                         ui.add_space(8.0);
                         if ui.button(lang.t("Đóng", "Close")).clicked() {
@@ -4164,4 +4633,51 @@ fn elide_mid(s: &str, max: usize) -> String {
     let head: String = s.chars().take(keep / 3).collect();
     let tail: String = s.chars().skip(n - (keep - keep / 3)).collect();
     format!("{head}…{tail}")
+}
+
+/// Rubber-band (drag a rectangle on empty space) multi-selection for the list and grid views.
+#[allow(clippy::too_many_arguments)]
+fn band_drive(ui: &Ui, bg: &Response, tab: &mut crate::tab::Tab, body: Rect, left: f32, right: f32, x0: f32, cell_w: f32, acc: Color32, ctrl: bool) {
+    if bg.drag_started_by(egui::PointerButton::Primary) {
+        if let Some(o) = ui.input(|i| i.pointer.press_origin()) {
+            let base = if ctrl { tab.selection.clone() } else { HashSet::new() };
+            tab.band = Some((pos2(o.x, o.y - body.top() + tab.scroll_y), base));
+        }
+    }
+    let Some((o, base)) = tab.band.take() else { return };
+    if !ui.input(|i| i.pointer.primary_down()) {
+        tab.sel_dirty = true;
+        return;
+    }
+    let Some(p) = ui.input(|i| i.pointer.latest_pos()) else {
+        tab.band = Some((o, base));
+        return;
+    };
+    let cy = p.y - body.top() + tab.scroll_y;
+    let (xa, xb) = (o.x.min(p.x), o.x.max(p.x));
+    let (ya, yb) = (o.y.min(cy), o.y.max(cy));
+    let mut sel = base.clone();
+    sel.extend(tab.band_hits((xa, xb), (ya, yb), left, right, x0, cell_w));
+    if sel != tab.selection {
+        tab.selection = sel;
+        tab.sel_dirty = true;
+    }
+    // auto-scroll near / beyond the edges
+    let edge = 28.0;
+    let d = if p.y < body.top() + edge {
+        -((body.top() + edge - p.y).min(90.0) / 90.0 * 26.0 + 3.0)
+    } else if p.y > body.bottom() - edge {
+        (p.y - (body.bottom() - edge)).min(90.0) / 90.0 * 26.0 + 3.0
+    } else {
+        0.0
+    };
+    if d != 0.0 {
+        tab.pending_scroll = Some((tab.scroll_y + d).max(0.0));
+    }
+    let r = Rect::from_min_max(pos2(xa, body.top() + ya - tab.scroll_y), pos2(xb, body.top() + yb - tab.scroll_y));
+    let pt = ui.painter().with_clip_rect(body);
+    pt.rect_filled(r, CornerRadius::same(2), acc.gamma_multiply(0.16));
+    pt.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.0, acc.gamma_multiply(0.85)), StrokeKind::Inside);
+    tab.band = Some((o, base));
+    ui.ctx().request_repaint();
 }

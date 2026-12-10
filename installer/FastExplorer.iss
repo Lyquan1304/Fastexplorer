@@ -1,6 +1,6 @@
-; Inno Setup script. Build: ISCC /DAppVersion=0.41.0 installer\FastExplorer.iss
+; Inno Setup script. Build: ISCC /DAppVersion=0.45.0 installer\FastExplorer.iss
 #ifndef AppVersion
-  #define AppVersion "0.41.0"
+  #define AppVersion "0.45.0"
 #endif
 
 [Setup]

@@ -383,6 +383,22 @@ mod imp {
         (r as usize) > 32
     }
 
+    /// The classic Windows Properties dialog (Security tab with editable permissions, Previous versions, ...).
+    pub fn shell_properties(path: &Path) -> bool {
+        use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW};
+        let file = wide(&path.to_string_lossy());
+        let verb = wide("properties");
+        unsafe {
+            let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+            info.fMask = 0x0000_000C; // SEE_MASK_INVOKEIDLIST
+            info.lpVerb = verb.as_ptr();
+            info.lpFile = file.as_ptr();
+            info.nShow = SW_SHOWNORMAL;
+            ShellExecuteExW(&mut info) != 0
+        }
+    }
+
     pub fn open_default(path: &Path) -> bool {
         let dir = path.parent().map(|p| p.to_string_lossy().into_owned());
         shell_execute("open", &path.to_string_lossy(), None, dir.as_deref())
@@ -472,6 +488,35 @@ mod imp {
             return true;
         }
         shell_execute("runas", "cmd.exe", Some(&format!("/k cd /d \"{d}\"")), Some(&d))
+    }
+
+    /// Command-line tool in `dir`: kind 0 = Windows Terminal (falls back to cmd), 1 = PowerShell, 2 = cmd.
+    /// `admin` asks Windows for elevation (UAC prompt). Works from a folder path that contains `'` too.
+    pub fn open_shell(dir: &Path, kind: u8, admin: bool) -> bool {
+        let d = dir.to_string_lossy().into_owned();
+        if d.contains('"') {
+            return false;
+        }
+        let verb = if admin { "runas" } else { "open" };
+        match kind {
+            1 => {
+                let ps = format!("-NoExit -Command \"Set-Location -LiteralPath '{}'\"", d.replace('\'', "''"));
+                shell_execute(verb, "powershell.exe", Some(&ps), Some(&d))
+            }
+            2 => shell_execute(verb, "cmd.exe", Some(&format!("/k cd /d \"{d}\"")), Some(&d)),
+            _ => {
+                if shell_execute(verb, "wt.exe", Some(&format!("-d \"{d}\"")), Some(&d)) {
+                    return true;
+                }
+                shell_execute(verb, "cmd.exe", Some(&format!("/k cd /d \"{d}\"")), Some(&d))
+            }
+        }
+    }
+
+    /// Start a program with a ready-made argument string (the caller quotes paths and rejects `"`).
+    pub fn run_program(exe: &Path, args: &str, dir: Option<&Path>) -> bool {
+        let d = dir.map(|d| d.to_string_lossy().into_owned());
+        shell_execute("open", &exe.to_string_lossy(), if args.is_empty() { None } else { Some(args) }, d.as_deref())
     }
 
     pub fn open_terminal(dir: &Path) -> bool {
@@ -691,6 +736,15 @@ mod imp {
         open_default(path)
     }
     pub fn open_terminal(_dir: &Path) -> bool {
+        false
+    }
+    pub fn shell_properties(_path: &Path) -> bool {
+        false
+    }
+    pub fn open_shell(_dir: &Path, _kind: u8, _admin: bool) -> bool {
+        false
+    }
+    pub fn run_program(_exe: &Path, _args: &str, _dir: Option<&Path>) -> bool {
         false
     }
     pub fn shell_integration(_mode: super::ShellMode) -> Result<(), String> {

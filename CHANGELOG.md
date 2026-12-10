@@ -6,6 +6,46 @@ Mọi thay đổi đáng chú ý của FastExplorer được ghi ở đây.
 ## [Chưa phát hành]
 Xem [ROADMAP.md](ROADMAP.md).
 
+## [0.45.0] - 2026-12-10
+### Thêm
+- **Gợi ý đường dẫn khi gõ ở thanh địa chỉ**: gõ `C:\Users\Jo` sẽ hiện danh sách thư mục bắt đầu bằng "Jo" (tối đa 8). **Tab** chèn mục đang chọn (và thêm dấu `\` để gõ tiếp), **↑ ↓** chọn, bấm chuột để chèn, **Enter** đi tới đường dẫn đang gõ. Chỉ liệt kê tên thư mục, không đi theo liên kết; không liệt kê gốc mạng `\\máy-chủ\` khi chưa có tên chia sẻ (tránh treo).
+- **Mũi tên giữa các đoạn đường dẫn** (`›`) bấm được: mở danh sách thư mục con của đoạn đó (đánh dấu thư mục đang ở), chọn để nhảy sang thư mục anh em mà không cần lên rồi vào.
+- **Ctrl + lăn chuột** đổi cỡ biểu tượng ở kiểu lưới / ảnh nhỏ (48–160 px, đồng bộ với thanh trượt).
+### Ghi chú
+- Chưa chạy thử trên Windows thật. Tab trong thanh địa chỉ nay dành cho gợi ý (không chuyển tiêu điểm nữa).
+
+## [0.44.0] - 2026-12-10
+### Thêm
+- **Sao chép tới… / Di chuyển tới…** (chuột phải mục, hoặc Ctrl+K): hộp thoại chọn thư mục đích mà không cần mở cửa sổ thứ hai. Gõ hoặc dán đường dẫn, bấm vào thư mục con để đi sâu (có ".." để lên), hoặc chọn nhanh từ gợi ý: tab khác, dấu trang, thư mục gần đây, ổ đĩa. Ô đường dẫn báo xanh / đỏ ngay khi gõ; Enter để thực hiện. Dùng chung hàng đợi sao chép / di chuyển (tạm dừng, tốc độ, hoàn tác) như bình thường.
+- **Chọn cùng loại** (chuột phải một mục, hoặc Ctrl+K): chọn mọi tệp cùng đuôi (hoặc mọi thư mục) trong danh sách đang xem.
+### Ghi chú
+- Thanh trạng thái đã hiện dung lượng các mục đã chọn từ v0.28; mục đó trong ROADMAP được đánh dấu xong.
+- Không ghi đè: nếu tên đã có ở thư mục đích, hàng đợi tự đặt tên mới như khi dán.
+
+## [0.43.0] - 2026-12-10
+### Thêm
+- **Kéo chuột vẽ khung để chọn nhiều mục** (danh sách và lưới): nhấn giữ chuột trái ở vùng trống rồi kéo; khung màu nhấn hiện ra và các mục chạm khung được chọn ngay. Giữ **Ctrl** để thêm vào vùng chọn hiện có. Kéo ra sát mép trên / dưới thì danh sách tự cuộn. Kéo bắt đầu trên một mục vẫn là kéo thả tệp như cũ.
+- **Đảo vùng chọn** (Ctrl+Shift+I, hoặc Ctrl+K → "Đảo vùng chọn").
+- **Mở lại tab vừa đóng** (Ctrl+Shift+T, hoặc Ctrl+K → "Mở lại tab vừa đóng"); nhớ 20 tab gần nhất (không tính tab "Máy tính này" và tab trong tệp nén).
+### Ghi chú
+- Ở kiểu danh sách mỗi dòng rộng hết chiều ngang, nên chỉ bắt đầu kéo khung được ở vùng trống dưới dòng cuối (kiểu lưới và ảnh nhỏ có nhiều khoảng trống hơn). Chưa chạy thử trên Windows thật.
+
+## [0.42.0] - 2026-12-10
+### Thêm
+- **Menu chuột phải có hiệu ứng khi rê chuột** (theo phản hồi): mục dưới con trỏ được tô màu nhấn với chữ trắng, con trỏ đổi thành bàn tay; áp dụng cho mọi menu (mục, nền thư mục, "Mới", menu ☰, menu con).
+- **Phần mềm khác** (chuột phải mục): tự tìm chương trình đã cài và cho mở nhanh bằng **7-Zip File Manager, Mp3tag** (nhạc / thư mục), **Notepad++, Visual Studio Code**; **Quét bằng Microsoft Defender** (`MpCmdRun.exe`, cửa sổ lệnh giữ lại kết quả). Ngoài ra liệt kê các mục mà phần mềm khác tự thêm vào menu chuột phải của Windows (Bitdefender, Malwarebytes, 7-Zip, WinRAR, Mp3tag…, kể cả mục trong menu con) và chạy được ngay từ đây. Danh sách được tải khi mở lần đầu rồi nhớ 30 giây.
+- **Dòng lệnh** (chuột phải mục hoặc vùng trống): Windows Terminal, PowerShell, CMD, và bản **Admin** của từng loại, mở đúng thư mục; thêm lệnh trong bảng lệnh (Ctrl+K): "Mở PowerShell tại đây", "Mở CMD tại đây".
+- **Thuộc tính nâng cấp**, thành 3 thẻ:
+  - *Chung*: thêm dòng thuộc tính đầy đủ (Chỉ đọc, Ẩn, Hệ thống, Lưu trữ, Nén NTFS, Mã hóa, Liên kết, Ngoại tuyến), đích của liên kết, bấm vào giá trị để sao chép, nút Sao chép đường dẫn / Mở thư mục chứa / **Thuộc tính của Windows…** (hộp thoại gốc có sửa quyền, phiên bản trước).
+  - *Chi tiết*: kích thước ảnh và EXIF, thẻ nhạc (Title / Artist / Album), thời lượng / độ phân giải / codec của video và nhạc.
+  - *Bảo mật*: nguồn tải về (Mark of the Web), nút mở cửa sổ ACL / Bỏ chặn và Checksum.
+### Bảo mật
+- Chương trình ngoài chỉ chạy bằng đường dẫn đầy đủ tìm trong Program Files / LocalAppData\Programs (không lấy từ PATH hay thư mục hiện tại); đối số được đặt trong dấu nháy và bị từ chối nếu tên tệp chứa `"`; dòng quét Defender còn từ chối `% ^ !`.
+- Mục do phần mềm khác thêm chỉ được liệt kê và chạy khi bạn chọn; không chạy gì khi chỉ mở menu ngoài việc hỏi danh sách từ Windows.
+### Ghi chú
+- Phần này gọi COM của Windows nên **chưa chạy thử trên máy thật** (chỉ kiểm tra kiểu). Một phần mềm có tiện ích menu lỗi có thể làm menu "Phần mềm khác" mở chậm. Bộ lọc loại bỏ mục gốc của Windows dựa trên tên lệnh và nhãn tiếng Anh / Việt phổ biến nên có thể còn sót vài mục gốc. Bitdefender / Malwarebytes quét qua mục menu của chính họ, chưa có dòng lệnh riêng.
+- ROADMAP có thêm checklist 31 tính năng nhỏ còn thiếu.
+
 ## [0.41.0] - 2026-12-10
 ### Thay đổi
 - **Tương phản dễ nhìn hơn mặc định** (theo phản hồi "giao diện hơi mờ" trên máy thật). Nguyên nhân chính: chữ thân bài dùng màu xám mặc định của egui (xám 140 trên nền tối). Nay:

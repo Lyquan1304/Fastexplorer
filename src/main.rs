@@ -20,6 +20,8 @@ mod exifx;
 mod hexview;
 mod links;
 mod newfile;
+mod addrac;
+mod othertools;
 mod shortcut;
 mod icons;
 mod media;

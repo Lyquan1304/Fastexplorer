@@ -2,7 +2,7 @@
 
 Trình quản lý tệp thay thế File Explorer của Windows, viết bằng Rust. Mở thư mục là hiện ngay, giao diện kiểu macOS với hiệu ứng **Liquid Glass**.
 
-- Phiên bản: **0.41.0** · Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md) · Kế hoạch: [ROADMAP.md](ROADMAP.md)
+- Phiên bản: **0.45.0** · Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md) · Kế hoạch: [ROADMAP.md](ROADMAP.md)
 - Tạo repo GitHub từ thư mục này: xem [GITHUB_SETUP.md](GITHUB_SETUP.md)
 
 ## Cài đặt
@@ -116,6 +116,22 @@ Sửa đường dẫn trong `extras\set_default_folder_handler.reg` rồi chạy
 
 ### Bảo mật tệp (v0.35)
 - Chuột phải tệp, **Bảo mật: quyền & bỏ chặn…**: xem nguồn tải về, **Bỏ chặn** tệp tải từ Internet, xem quyền ACL.
+
+### Thanh địa chỉ (v0.45)
+- Bấm vào thanh địa chỉ rồi gõ: danh sách gợi ý thư mục hiện ra (Tab chèn, ↑↓ chọn). Bấm mũi tên `›` giữa các đoạn để nhảy sang thư mục anh em. Ctrl + lăn chuột đổi cỡ biểu tượng (kiểu lưới).
+
+### Sao chép tới / Di chuyển tới (v0.44)
+- Chuột phải → "Sao chép tới…" / "Di chuyển tới…": gõ đường dẫn hoặc chọn từ gợi ý, thư mục con. "Chọn cùng loại" chọn mọi tệp cùng đuôi.
+
+### Chọn nhiều mục (v0.43)
+- Kéo chuột trái ở vùng trống để vẽ khung chọn (Ctrl = thêm vào vùng chọn, kéo ra mép để tự cuộn).
+- Ctrl+Shift+I: đảo vùng chọn. Ctrl+Shift+T: mở lại tab vừa đóng.
+
+### Menu chuột phải, Phần mềm khác, Dòng lệnh, Thuộc tính (v0.42)
+- Rê chuột lên mục menu: mục được tô màu nhấn.
+- **Phần mềm khác**: mở nhanh bằng 7-Zip, Mp3tag, Notepad++, VS Code, quét Microsoft Defender; kèm các mục mà Bitdefender, Malwarebytes, 7-Zip, WinRAR… thêm vào menu Windows.
+- **Dòng lệnh**: Windows Terminal / PowerShell / CMD tại thư mục, có bản Admin.
+- **Thuộc tính**: thẻ Chung, Chi tiết (EXIF, thẻ nhạc, thông tin video), Bảo mật (nguồn tải về, ACL, checksum); bấm một giá trị để sao chép.
 
 ### Cột Thông tin (v0.39)
 - ☰, **Cột Thông tin**: trong kiểu xem Chi tiết, nhạc hiện "Nghệ sĩ - Bài hát", ảnh hiện tên máy ảnh (đọc ngầm, chỉ các dòng đang hiện).

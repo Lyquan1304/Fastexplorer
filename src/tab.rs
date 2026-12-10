@@ -49,6 +49,8 @@ pub struct Tab {
     pub sel_dirty: bool,
     /// Some((archive file, inner path)) while browsing inside a .zip / .tar / .tar.gz
     pub arc: Option<(PathBuf, String)>,
+    /// Rubber-band selection in progress: (origin in content coordinates, selection when it started)
+    pub band: Option<(egui::Pos2, HashSet<PathBuf>)>,
 }
 
 impl Tab {
@@ -88,6 +90,7 @@ impl Tab {
             sel_bytes: 0,
             sel_dirty: false,
             arc: None,
+            band: None,
         }
     }
 
@@ -401,6 +404,73 @@ impl Tab {
         n
     }
 
+    /// Items whose cell touches the band. `x` is in screen space, `y` counts from the top of the
+    /// scroll content. `left`/`right` bound the list rows, `x0`/`cell_w` place grid cells.
+    pub fn band_hits(&self, x: (f32, f32), y: (f32, f32), left: f32, right: f32, x0: f32, cell_w: f32) -> Vec<PathBuf> {
+        let n = self.view.len();
+        let rh = self.row_h.max(1.0);
+        let mut out = Vec::new();
+        let mut push = |i: usize| {
+            if i < n {
+                out.push(self.entries[self.view[i] as usize].path.clone());
+            }
+        };
+        if self.grid_cols <= 1 {
+            if x.1 < left || x.0 > right {
+                return out;
+            }
+            if self.group == 0 {
+                let lo = (y.0 / rh).floor().max(0.0) as usize;
+                let hi = (y.1 / rh).floor().max(0.0) as usize;
+                for i in lo..=hi.min(n.saturating_sub(1)) {
+                    push(i);
+                }
+            } else {
+                let now = crate::query::now_secs();
+                let (mut rows, mut prev) = (0usize, None);
+                for p in 0..n {
+                    let r = group_rank(self.group, &self.entries[self.view[p] as usize], now);
+                    if prev != Some(r) {
+                        rows += 1;
+                        prev = Some(r);
+                    }
+                    let top = rows as f32 * rh;
+                    if top + rh >= y.0 && top <= y.1 {
+                        push(p);
+                    }
+                    rows += 1;
+                }
+            }
+        } else {
+            let per = self.grid_cols.max(1);
+            let r0 = (y.0 / rh).floor().max(0.0) as usize;
+            let r1 = (y.1 / rh).floor().max(0.0) as usize;
+            for r in r0..=r1 {
+                for c in 0..per {
+                    let cl = x0 + c as f32 * cell_w;
+                    if cl + cell_w >= x.0 && cl <= x.1 {
+                        push(r * per + c);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Select every item with the same extension (or every folder) as the cursor / first selected item.
+    pub fn select_same_ext(&mut self) -> usize {
+        let key = self.cursor.clone().filter(|c| self.selection.contains(c)).or_else(|| self.selection.iter().next().cloned()).or_else(|| self.cursor.clone());
+        let Some(k) = key else { return 0 };
+        let Some(i) = self.index_of(&k) else { return 0 };
+        let (dir, ext) = {
+            let e = &self.entries[self.view[i] as usize];
+            (e.is_dir, e.ext.clone())
+        };
+        self.selection = self.view.iter().map(|&j| &self.entries[j as usize]).filter(|e| e.is_dir == dir && (dir || e.ext.eq_ignore_ascii_case(&ext))).map(|e| e.path.clone()).collect();
+        self.sel_dirty = true;
+        self.selection.len()
+    }
+
     pub fn invert_selection(&mut self) {
         let all: HashSet<PathBuf> = self.view.iter().map(|&i| self.entries[i as usize].path.clone()).collect();
         self.selection = all.difference(&self.selection).cloned().collect();
@@ -537,6 +607,40 @@ mod tests {
         assert_eq!(t.view.len(), 3);
         t.refresh_summary();
         assert_eq!(t.sel_count, 3);
+    }
+
+    #[test]
+    fn band_list_and_grid() {
+        let mut t = tab_with(&["a", "b", "c", "d", "e", "f"]);
+        t.row_h = 20.0;
+        t.grid_cols = 1;
+        // rows 1..=2 (y 25..45)
+        let h = t.band_hits((0.0, 50.0), (25.0, 45.0), 0.0, 400.0, 0.0, 0.0);
+        assert_eq!(h.len(), 2);
+        // band right of the list does not hit
+        assert!(t.band_hits((500.0, 600.0), (0.0, 100.0), 0.0, 400.0, 0.0, 0.0).is_empty());
+        // beyond the last row is clamped
+        assert_eq!(t.band_hits((0.0, 10.0), (110.0, 5000.0), 0.0, 400.0, 0.0, 0.0).len(), 1);
+        // grid: 3 per row, cell 100x20, second row, last two columns
+        t.grid_cols = 3;
+        let h = t.band_hits((150.0, 290.0), (21.0, 30.0), 0.0, 400.0, 0.0, 100.0);
+        assert_eq!(h.len(), 2);
+        // invert
+        t.select_all();
+        t.selection.remove(Path::new("/x/a"));
+        t.invert_selection();
+        assert_eq!(t.selection.len(), 1);
+    }
+
+    #[test]
+    fn same_extension() {
+        let mut t = tab_with(&["a.txt", "b.TXT", "c.png", "d.txt"]);
+        t.click(0, false, false);
+        assert_eq!(t.select_same_ext(), 3);
+        assert!(!t.selection.contains(Path::new("/x/c.png")));
+        t.clear_selection();
+        t.cursor = None;
+        assert_eq!(t.select_same_ext(), 0);
     }
 
     #[test]

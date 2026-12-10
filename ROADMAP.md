@@ -56,6 +56,45 @@ Chi tiết (bảng so sánh cơ bản và nâng cao) nằm trong tài liệu "Fa
 | P1 | ~~Duyệt file nén như thư mục~~ ✅ v0.31 (zip, tar, tar.gz; 7z ✅ v0.37; còn rar); ~~trình xem hex~~ ✅ v0.30; ~~tô màu cú pháp trong Xem nhanh~~ ✅ v0.38 (+ số dòng, tìm ✅ v0.40); ~~đọc EXIF trong khung xem trước~~ ✅ v0.30; ~~ID3 + lọc `camera:` `artist:` `album:`~~ ✅ v0.36 (cột Thông tin ✅ v0.39); chỉ mục NTFS theo dõi USN + cache đĩa; ~~dấu trang có tên + nhóm tab~~ ✅ v0.32; ~~phân tích dung lượng thư mục (treemap)~~ ✅ v0.33; ~~Git (nhánh, trạng thái)~~ ✅ v0.34; xem ACL + gỡ chặn "Unblock" ✅ v0.35 (còn: sửa ACL)| v0.30 - v0.34 |
 | P2 | SFTP / FTP / S3 qua lớp nguồn tệp ảo; nhiều hơn hai ngăn, lưu bố cục, thư mục ảo; sửa metadata, đổi tên theo EXIF / ID3; plugin WASM / Lua; phát video / nhạc trong xem trước; trình cài đặt ký số + tự cập nhật (v1.0, cần chứng chỉ); đồng bộ cấu hình / thẻ giữa các máy | v0.35+ |
 
+### Rà soát 2026-12-10: tính năng nhỏ nhưng cần thiết còn thiếu (so với Explorer, Total Commander, Directory Opus, XYplorer, Files, One Commander, Finder)
+Đã kiểm tra mã nguồn: các mục dưới đây **chưa có**. Đánh dấu ☐ = chưa làm, ✅ = đã làm.
+
+| Mức | ☐ Chức năng nhỏ | Ai có | Vì sao cần |
+|---|---|---|---|
+| P0 | ✅ **Kéo chuột vẽ khung để chọn nhiều mục** (rubber-band) ở vùng trống: Ctrl = thêm, Shift = đổi, tự cuộn khi kéo ra mép; dùng được ở danh sách, lưới, ảnh nhỏ | Explorer, TC, Opus, Finder, Files | Cách chọn nhiều mục quen thuộc nhất; hiện chỉ chọn bằng Ctrl/Shift + bấm |
+| P0 | ✅ Đảo vùng chọn (Ctrl+Shift+I) (v0.43); ✅ chọn cùng loại (v0.44) | Explorer, TC, Opus | Thao tác chọn hàng ngày |
+| P0 | ✅ Mở lại tab vừa đóng (Ctrl+Shift+T) (v0.43) | Trình duyệt, Files, One Commander | Lỡ tay đóng tab là mất vị trí |
+| P0 | ✅ "Sao chép tới… / Di chuyển tới…" (v0.44) (chọn thư mục đích bằng hộp thoại) | Explorer (tab Home), TC (F5 / F6) | Không cần kéo thả giữa hai cửa sổ |
+| P0 | ✅ Tự hoàn thành đường dẫn khi gõ trong thanh địa chỉ (v0.45; ☐ gợi ý theo lịch sử) | Explorer, Opus | Gõ nhanh, tránh sai |
+| P0 | ✅ Mũi tên cạnh từng đoạn đường dẫn (v0.45): chọn thư mục anh em / con | Explorer, Files | Nhảy sang thư mục bên cạnh không cần lên rồi vào |
+| P0 | ✅ Tổng dung lượng các mục đã chọn trên thanh trạng thái (đã có từ v0.28) | Explorer, TC | Biết nhanh sẽ chép bao nhiêu |
+| P1 | ☐ Nhân đôi tệp / thư mục tại chỗ ("bản sao (2)") | Finder, Files | Sao lưu trước khi sửa |
+| P1 | ☐ "Thư mục mới từ mục đã chọn" (gom vào thư mục mới) | Finder, Opus | Dọn dẹp nhanh |
+| P1 | ☐ Sao chép chỉ tên tệp / tên không đuôi / đường dẫn dạng `/`, UNC, `file:///` | Opus, XYplorer | Dán vào tài liệu, mã nguồn, trò chuyện |
+| P1 | ☐ Bỏ dấu tiếng Việt và ký tự cấm trong tên (đổi tên hàng loạt, một nút) | (đặc thù Việt Nam; Opus có "sạch tên") | Nhạc, tài liệu tải về hay lỗi dấu |
+| P1 | ☐ Xóa thư mục rỗng (quét cây thư mục), "làm phẳng" thư mục (kéo hết tệp con lên) | Opus, XYplorer | Dọn dẹp sau giải nén |
+| P1 | ✅ Ctrl + lăn chuột đổi cỡ biểu tượng (v0.45, kiểu lưới; ☐ kiểu danh sách) | Explorer, Files | Quen tay; hiện chỉ có thanh trượt trong menu |
+| P1 | ☐ Quét virus một nút cho cả thư mục đang xem (Defender, hoặc phần mềm đã cài) | Explorer + AV | Hiện chỉ quét mục đã chọn (v0.42) |
+| P1 | ☐ Mở bằng chương trình khác: nhớ lựa chọn, danh sách "Mở bằng" tự gợi ý theo đuôi, thêm chương trình tự chọn vào menu (cấu hình trong `user.json`) | Explorer, Opus | v0.42 chỉ dò sẵn 7-Zip, Mp3tag, Notepad++, VS Code, Defender |
+| P1 | ☐ Sửa quyền ACL (thêm / bớt người dùng, đổi chủ sở hữu) và áp dụng thuộc tính cho thư mục con | Explorer | Hiện chỉ xem ACL và mở hộp thoại Windows |
+| P1 | ☐ Xem luồng dữ liệu thay thế (ADS), xóa từng luồng | Opus, Process Explorer | Phát hiện dữ liệu ẩn; liên quan Mark of the Web |
+| P1 | ☐ Kích thước trên đĩa (kể cả nén NTFS, tệp thưa) và dung lượng ổ đĩa trong Thuộc tính | Explorer | Hiểu vì sao ổ đầy |
+| P1 | ☐ Thuộc tính nhiều mục: gộp thuộc tính chung, đổi ngày tạo / sửa / truy cập hàng loạt ("touch") | Opus, TC, Attribute Changer | Chỉnh ngày cho ảnh / nhạc |
+| P1 | ☐ Thùng rác dạng thư mục ảo (xem, khôi phục từng mục, dọn) | Explorer | Hiện chỉ hoàn tác ngay sau khi xóa |
+| P1 | ☐ Xóa an toàn (ghi đè rồi xóa) | Opus, Eraser | Dữ liệu nhạy cảm |
+| P1 | ☐ Ngăn thứ hai: đồng bộ cuộn, "cùng thư mục", hoán đổi hai ngăn, mở thư mục ngăn kia | TC, Opus, XYplorer | Làm việc hai ngăn trơn tru hơn |
+| P1 | ☐ Menu "Mới" mở rộng: tệp văn bản / sổ tính từ mẫu trong `ShellNew` của Windows, thư mục theo ngày | Explorer | Mẫu Office của người dùng |
+| P2 | ☐ Cột tùy chọn: Ngày tạo, Ngày truy cập, Thuộc tính, Đường dẫn, Kích thước trên đĩa; chuột phải tiêu đề để bật / tắt | Explorer, TC | Xem đủ thông tin |
+| P2 | ☐ Định dạng ngày, đơn vị KB / KiB, ngôn ngữ số tùy chỉnh | Opus, XYplorer | Quen mắt |
+| P2 | ☐ Mở thư mục khi rê tệp lên (spring-loaded) và kéo thả vào thẻ tab | Finder, Files | Kéo thả giữa nhiều thư mục sâu |
+| P2 | ☐ Biểu tượng / màu thư mục tùy chỉnh | XYplorer, Folder Marker | Nhận diện nhanh |
+| P2 | ☐ Xem trước tài liệu Office / PDF (chữ), xem trước trong Xem nhanh | Quick Look, Seer | Đọc nhanh không mở ứng dụng |
+| P2 | ☐ In, gửi email, chia sẻ (Share) từ menu | Explorer | Thao tác hàng ngày |
+| P2 | ☐ Mở bằng dòng lệnh: `fastexplorer.exe --select tệp`, `--new-tab`, `--search "…"` | Opus, XYplorer | Tích hợp với phần mềm khác |
+| P2 | ☐ Cài đặt gom một cửa sổ (giao diện, phím tắt, chương trình ngoài, kiểu xem) thay vì rải ở menu ☰ | Mọi trình duyệt tệp | Dễ tìm; hiện cấu hình bằng `user.json` khó với người dùng thường |
+
+Bản v0.42 đã làm: menu chuột phải có hiệu ứng rê chuột; **Phần mềm khác** (7-Zip, Mp3tag, Notepad++, VS Code, Microsoft Defender dò sẵn; Bitdefender, Malwarebytes, WinRAR… lấy từ menu Windows) ✅; **Dòng lệnh** (Windows Terminal / PowerShell / CMD, kèm Admin) ✅; Thuộc tính 3 thẻ (Chung, Chi tiết, Bảo mật) + nút mở thuộc tính Windows ✅.
+
 ### v0.18 - Điều hướng chuẩn Explorer ✅
 - ✅ Cây thư mục trong thanh bên (mở rộng theo yêu cầu, tự mở theo đường dẫn hiện tại)
 - ✅ Cửa sổ mới, menu chuột phải trên tab (nhân đôi, chuyển trái / phải, đóng các tab khác)

@@ -19,8 +19,8 @@ Mỗi lần push, tab **Actions** chạy `.github/workflows/ci.yml`: build + tes
 
 ## 3. Phát hành phiên bản
 ```
-git tag v0.41.0
-git push origin v0.41.0
+git tag v0.45.0
+git push origin v0.45.0
 ```
 Workflow `release.yml` **chỉ chạy khi bạn đẩy tag** `v*` (nên tab Actions hiện "This workflow has no runs yet" cho tới lúc đó - đó không phải lỗi). Muốn thử mà chưa tạo Release: tab **Actions → Release → Run workflow** (dựng và đính kèm tệp ở mục Artifacts, không tạo Release). Workflow build, đóng gói `.zip` và trình cài đặt `.exe` (Inno Setup), rồi tạo trang Release. Trước khi gắn tag: cập nhật số phiên bản trong `Cargo.toml` và `installer/FastExplorer.iss` (mặc định), và chuyển mục "Chưa phát hành" của `CHANGELOG.md` thành số phiên bản mới.
 
