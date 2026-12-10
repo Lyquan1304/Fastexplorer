@@ -2,7 +2,7 @@
 
 Trình quản lý tệp thay thế File Explorer của Windows, viết bằng Rust. Mở thư mục là hiện ngay, giao diện kiểu macOS với hiệu ứng **Liquid Glass**.
 
-- Phiên bản: **0.40.1** · Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md) · Kế hoạch: [ROADMAP.md](ROADMAP.md)
+- Phiên bản: **0.41.0** · Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md) · Kế hoạch: [ROADMAP.md](ROADMAP.md)
 - Tạo repo GitHub từ thư mục này: xem [GITHUB_SETUP.md](GITHUB_SETUP.md)
 
 ## Cài đặt
