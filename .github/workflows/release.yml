@@ -4,6 +4,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # chạy thử bằng tay (tab Actions -> Release -> Run workflow): chỉ dựng và đính kèm tệp, KHÔNG tạo Release
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -20,6 +22,7 @@ jobs:
         shell: pwsh
         run: |
           $v = "${{ github.ref_name }}"
+          if ("${{ github.ref_type }}" -ne "tag") { $v = "v" + ((Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value) }
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/fastexplorer.exe dist/
           Copy-Item README.md, CHANGELOG.md, LICENSE dist/
@@ -29,9 +32,17 @@ jobs:
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
-          $v = "${{ github.ref_name }}".TrimStart("v")
+          $v = ((Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value)
+          if ("${{ github.ref_type }}" -eq "tag") { $v = "${{ github.ref_name }}".TrimStart("v") }
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\FastExplorer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fastexplorer-release-files
+          path: |
+            FastExplorer-*-windows-x64.zip
+            dist-installer/FastExplorer-Setup-*.exe
       - uses: softprops/action-gh-release@v2
+        if: github.ref_type == 'tag'
         with:
           generate_release_notes: true
           files: |
