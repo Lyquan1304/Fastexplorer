@@ -1,0 +1,54 @@
+[package]
+name = "fastexplorer"
+version = "0.40.0"
+edition = "2021"
+description = "FastExplorer - a fast, macOS-style Liquid Glass file manager for Windows, written in Rust"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/YOUR-USER/fastexplorer"
+keywords = ["file-manager", "explorer", "egui", "windows"]
+categories = ["gui", "filesystem"]
+
+[dependencies]
+similar = { version = "2", default-features = false, features = ["text"] }
+md-5 = "0.10"
+sha1 = "0.10"
+sha2 = "0.10"
+regex = { version = "1", default-features = false, features = ["std", "unicode-case", "unicode-perl"] }
+eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow", "x11"] }
+egui = "0.38"
+flate2 = "1.1.11"
+hayro = { version = "0.9.0", features = ["embed-fonts"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "ico", "tiff"] }
+notify = "9.0.0"
+raw-window-handle = "0.6"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sevenz-rust2 = "0.27.0"
+tar = "0.4.46"
+trash = "5.4.0"
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Ioctl", "Win32_System_IO", "Win32_System_Memory", "Win32_System_DataExchange", "Win32_System_Ole", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_System_Time", "Win32_System_Diagnostics_Debug", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Dwm", "Win32_UI_Controls", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi", "Win32_UI_Shell_Common", "Win32_NetworkManagement_WNet", "Win32_System_Registry", "Win32_Security"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate", "aes-crypto"] }
+kamadak-exif = "0.6.2"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fe_wincheck)'] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[profile.dev]
+opt-level = 1
+
+[target.'cfg(windows)'.dependencies.eframe]
+# screen-reader support (UI Automation / Narrator); Windows only so Linux dev builds need no extra libs
+version = "0.38.0"
+default-features = false
+features = ["accesskit"]

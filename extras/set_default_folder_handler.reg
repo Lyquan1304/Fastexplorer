@@ -1,0 +1,24 @@
+Windows Registry Editor Version 5.00
+
+; OPTIONAL. Makes FastExplorer open when a program asks Windows to "open a folder"
+; (double-click on a folder in other apps, "Open folder" in many downloaders, etc.).
+; Per-user only (HKCU) - fully undone by remove_default_folder_handler.reg.
+; 1) EDIT THE PATH below to where fastexplorer.exe lives (use double backslashes).
+; 2) Double-click this file.
+; Note: the taskbar/Win+E still start the built-in Explorer.
+
+[HKEY_CURRENT_USER\Software\Classes\Directory\shell]
+@="open"
+
+[HKEY_CURRENT_USER\Software\Classes\Directory\shell\open]
+
+[HKEY_CURRENT_USER\Software\Classes\Directory\shell\open\command]
+@="\"C:\\Tools\\FastExplorer\\fastexplorer.exe\" \"%1\""
+
+[HKEY_CURRENT_USER\Software\Classes\Drive\shell]
+@="open"
+
+[HKEY_CURRENT_USER\Software\Classes\Drive\shell\open]
+
+[HKEY_CURRENT_USER\Software\Classes\Drive\shell\open\command]
+@="\"C:\\Tools\\FastExplorer\\fastexplorer.exe\" \"%1\""
