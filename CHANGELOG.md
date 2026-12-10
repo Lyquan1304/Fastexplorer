@@ -6,6 +6,10 @@ Mọi thay đổi đáng chú ý của FastExplorer được ghi ở đây.
 ## [Chưa phát hành]
 Xem [ROADMAP.md](ROADMAP.md).
 
+## [0.40.1] - 2026-12-10
+### Sửa lỗi
+- Lần chạy đầu tiên trên Windows thật (GitHub Actions) cho kết quả: **bản dựng Windows biên dịch thành công, 132 / 133 bài test đạt**. Bài test duy nhất hỏng là `tree::lists_only_folders_sorted`: nó giả định thư mục bắt đầu bằng dấu chấm là "ẩn" (đúng trên Linux / macOS), còn Windows chỉ coi là ẩn khi có thuộc tính Hidden. Chương trình đúng, bài test sai: test nay đặt thuộc tính Hidden bằng `attrib +h` trên Windows.
+
 ## [0.40.0] - 2026-12-10
 ### Thêm
 - **Xem nhanh cho văn bản** (Space) được nâng cấp: đọc đến **96 KB** (trước 16 KB), **số dòng** (bật / tắt), cuộn ngang thay vì ngắt dòng, và **ô "Tìm trong tệp"**: các kết quả được tô vàng (kết quả hiện tại màu cam), `▼` / `▲` hoặc Enter để nhảy tới kết quả kế / trước, hiện "3 / 12". Tìm không phân biệt hoa thường (chữ không dấu ASCII), tối đa 5 000 kết quả.

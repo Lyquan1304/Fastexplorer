@@ -49,6 +49,9 @@ mod tests {
             std::fs::create_dir_all(base.join(d)).unwrap();
         }
         std::fs::write(base.join("file.txt"), "x").unwrap();
+        // on Windows "hidden" is the HIDDEN attribute, not a leading dot
+        #[cfg(windows)]
+        assert!(std::process::Command::new("attrib").arg("+h").arg(base.join(".hid")).status().unwrap().success());
         let names = |v: Vec<PathBuf>| v.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>();
         assert_eq!(names(subdirs(&base, false)), ["a", "b2", "b10"]);
         assert_eq!(names(subdirs(&base, true)).len(), 4);

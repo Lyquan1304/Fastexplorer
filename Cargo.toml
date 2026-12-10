@@ -1,6 +1,6 @@
 [package]
 name = "fastexplorer"
-version = "0.40.0"
+version = "0.40.1"
 edition = "2021"
 description = "FastExplorer - a fast, macOS-style Liquid Glass file manager for Windows, written in Rust"
 license = "MIT"

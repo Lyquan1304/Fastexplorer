@@ -7,7 +7,7 @@
 ```
 git init -b main
 git add .
-git commit -m "FastExplorer v0.40.0"
+git commit -m "FastExplorer v0.40.1"
 git remote add origin https://github.com/TEN-CUA-BAN/fastexplorer.git
 git push -u origin main
 ```
@@ -19,8 +19,8 @@ Mỗi lần push, tab **Actions** chạy `.github/workflows/ci.yml`: build + tes
 
 ## 3. Phát hành phiên bản
 ```
-git tag v0.40.0
-git push origin v0.40.0
+git tag v0.40.1
+git push origin v0.40.1
 ```
 Workflow `release.yml` build, đóng gói `.zip` và trình cài đặt `.exe` (Inno Setup), rồi tạo trang Release. Trước khi gắn tag: cập nhật số phiên bản trong `Cargo.toml` và `installer/FastExplorer.iss` (mặc định), và chuyển mục "Chưa phát hành" của `CHANGELOG.md` thành số phiên bản mới.
 
